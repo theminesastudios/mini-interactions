@@ -16,6 +16,7 @@ import {
 	MenuActionItemBuilder,
 	ModalBuilder,
 	OverflowMenuBuilder,
+	SectionBuilder,
 	TextDisplayBuilder,
 	ThumbnailBuilder,
 } from "./index.js";
@@ -80,6 +81,16 @@ test("OverflowMenuBuilder serializes grouped items and enforces the total item l
 	assert.equal(json.groups.length, 2);
 	assert.equal(json.groups[0]?.label, "Moderation");
 	assert.equal(json.groups[0]?.components.length, 2);
+
+	const section = new SectionBuilder()
+		.addComponent(new TextDisplayBuilder().setContent("Choose an action"))
+		.setAccessory(
+			new OverflowMenuBuilder().addGroup(undefined, [
+				new MenuActionItemBuilder().setCustomId("more").setLabel("More"),
+			]),
+		)
+		.toJSON();
+	assert.equal(section.accessory.type, ComponentType.OverflowMenu);
 
 	const item = (id: string) =>
 		new MenuActionItemBuilder().setCustomId(id).setLabel(id);
