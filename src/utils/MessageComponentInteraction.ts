@@ -11,6 +11,7 @@ import {
 	type APIMessageButtonInteractionData,
 	type APIMessageChannelSelectInteractionData,
 	type APIMessageMentionableSelectInteractionData,
+	type APIMessageMenuActionItemInteractionData,
 	type APIMessageRoleSelectInteractionData,
 	type APIMessageStringSelectInteractionData,
 	type APIMessageUserSelectInteractionData,
@@ -79,6 +80,9 @@ type StringValuedComponentInteraction<Data> = ComponentInteractionBase<Data> & {
 
 /** Button interaction with helper methods. Buttons don't have values or resolved data. */
 export type ButtonInteraction = ComponentInteractionBase<APIMessageButtonInteractionData>;
+
+/** Overflow menu action item interaction with helper methods. */
+export type MenuActionItemInteraction = ComponentInteractionBase<APIMessageMenuActionItemInteractionData>;
 
 /** String select menu interaction with helper methods. */
 export type StringSelectInteraction = StringValuedComponentInteraction<APIMessageStringSelectInteractionData>;

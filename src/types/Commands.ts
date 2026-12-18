@@ -18,6 +18,7 @@ import type {
     UserSelectInteraction,
     ChannelSelectInteraction,
     MentionableSelectInteraction,
+    MenuActionItemInteraction,
     RadioInteraction,
     CheckboxInteraction
 } from "../utils/MessageComponentInteraction.js";
@@ -84,6 +85,7 @@ export type ComponentInteraction =
     | UserSelectInteraction
     | ChannelSelectInteraction
     | MentionableSelectInteraction
+    | MenuActionItemInteraction
     | RadioInteraction
     | CheckboxInteraction;
 

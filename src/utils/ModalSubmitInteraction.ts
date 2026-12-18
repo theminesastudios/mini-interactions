@@ -69,6 +69,11 @@ export type ModalSubmitInteraction = APIModalSubmitInteraction & {
 	 */
 	getCheckboxValue: (customId: string) => boolean | undefined;
 	/**
+	 * Helper method to get the RGB integer value of a ColorPicker component (type 28).
+	 * Returns null when an optional picker was submitted without a color.
+	 */
+	getColorPickerValue: (customId: string) => number | null | undefined;
+	/**
 	 * Helper method to get uploaded attachment ids of a FileUpload component (type 19).
 	 */
 	getFileUploadValues: (customId: string) => string[];
@@ -319,6 +324,13 @@ export function createModalSubmitInteraction(
 		return typeof component?.value === "boolean" ? component.value : undefined;
 	};
 
+	const getColorPickerValue = (customId: string): number | null | undefined => {
+		const component = findTopLevelById(customId);
+		return typeof component?.value === "number" || component?.value === null
+			? component.value
+			: undefined;
+	};
+
 	const getFileUploadValues = (customId: string): string[] => {
 		const component = findTopLevelById(customId);
 		return Array.isArray(component?.values) ? component.values : [];
@@ -393,6 +405,7 @@ export function createModalSubmitInteraction(
 		getRadioGroupValue,
 		getCheckboxGroupValues,
 		getCheckboxValue,
+		getColorPickerValue,
 		getFileUploadValues,
 		getRoles,
 		getRole,

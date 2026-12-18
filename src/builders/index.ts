@@ -68,3 +68,23 @@ export { CheckboxBuilder } from "./CheckboxBuilder.js";
 export type { CheckboxBuilderData } from "./CheckboxBuilder.js";
 export { CheckboxGroupBuilder } from "./CheckboxGroupBuilder.js";
 export type { CheckboxGroupBuilderData } from "./CheckboxGroupBuilder.js";
+export { MenuActionItemBuilder } from "./MenuActionItemBuilder.js";
+export type { MenuActionItemBuilderData } from "./MenuActionItemBuilder.js";
+export { OverflowMenuBuilder } from "./OverflowMenuBuilder.js";
+export type {
+	MenuActionItemComponentLike,
+	OverflowMenuBuilderData,
+	OverflowMenuGroupData,
+} from "./OverflowMenuBuilder.js";
+export {
+	CollapsibleBuilder,
+	CollapsibleItemBuilder,
+} from "./CollapsibleBuilder.js";
+export type {
+	CollapsibleBuilderData,
+	CollapsibleChildComponentLike,
+	CollapsibleItemBuilderData,
+	CollapsibleItemLike,
+} from "./CollapsibleBuilder.js";
+export { ColorPickerBuilder } from "./ColorPickerBuilder.js";
+export type { ColorPickerBuilderData } from "./ColorPickerBuilder.js";

@@ -201,6 +201,8 @@ bot.command("ping", (interaction) =>
 
 Builders validate Discord constraints while typing payloads precisely. Components V2 payloads cannot be mixed with legacy `content`, `embeds`, or sticker IDs; the package rejects those combinations before Discord does.
 
+The Components V2 surface includes `OverflowMenuBuilder` and `MenuActionItemBuilder` for grouped overflow actions, `CollapsibleBuilder` and `CollapsibleItemBuilder` for expandable message sections, and `ThumbnailBuilder.setSize()` for fixed or responsive thumbnail sizes. Modal color inputs use `ColorPickerBuilder` inside `LabelBuilder`; submitted RGB integers are read with `interaction.getColorPickerValue(customId)`.
+
 ## Database module
 
 ```bash
