@@ -93,3 +93,22 @@ test("single checkbox exposes a boolean state", () => {
 	]);
 	assert.equal(unchecked.getCheckboxValue("tos"), undefined);
 });
+
+test("color picker submits expose RGB integers and explicit nulls", () => {
+	const wrapped = modalWith([
+		{
+			type: 18,
+			label: "Accent color",
+			component: { type: 28, custom_id: "accent", value: 0x5865f2 },
+		},
+		{
+			type: 18,
+			label: "Optional color",
+			component: { type: 28, custom_id: "optional", value: null },
+		},
+	]);
+
+	assert.equal(wrapped.getColorPickerValue("accent"), 0x5865f2);
+	assert.equal(wrapped.getColorPickerValue("optional"), null);
+	assert.equal(wrapped.getColorPickerValue("missing"), undefined);
+});

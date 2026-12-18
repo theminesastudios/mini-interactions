@@ -2,7 +2,11 @@ import { ComponentType } from "discord-api-types/v10";
 
 import { resolveJSONEncodable } from "./shared.js";
 import type { JSONEncodable } from "./shared.js";
-import type { ActionRowComponent, MiniActionRow } from "../types/ComponentTypes.js";
+import type {
+	ActionRowComponent,
+	MessageActionRowComponent,
+	MiniActionRow,
+} from "../types/ComponentTypes.js";
 
 /** Values accepted when composing component action rows. */
 export type ActionRowComponentLike<T extends ActionRowComponent> =
@@ -10,7 +14,9 @@ export type ActionRowComponentLike<T extends ActionRowComponent> =
 	| T;
 
 /** Builder for creating Action Row components. */
-export class ActionRowBuilder<T extends ActionRowComponent>
+export class ActionRowBuilder<
+	T extends ActionRowComponent = MessageActionRowComponent,
+>
 	implements JSONEncodable<MiniActionRow<T>>
 {
 	private components: T[] = [];

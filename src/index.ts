@@ -67,6 +67,7 @@ export type {
 	UserSelectInteraction,
 	ChannelSelectInteraction,
 	MentionableSelectInteraction,
+	MenuActionItemInteraction,
 	RadioInteraction,
 	CheckboxInteraction,
 	ResolvedUserOption as ComponentResolvedUserOption,
@@ -82,7 +83,19 @@ export {
 export { ButtonStyle } from "./types/ButtonStyle.js";
 export { SeparatorSpacingSize } from "./types/SeparatorSpacingSize.js";
 export { MessageFlags, type APIAllowedMentions } from "discord-api-types/v10";
-export { TextInputStyle } from "discord-api-types/v10";
+export {
+	MenuActionItemStyle,
+	TextInputStyle,
+	ThumbnailSize,
+} from "discord-api-types/v10";
+export type {
+	APICollapsibleComponent,
+	APICollapsibleItem,
+	APIColorPickerComponent,
+	APIMenuActionItemComponent,
+	APIOverflowMenuComponent,
+	APIOverflowMenuGroup,
+} from "discord-api-types/v10";
 export { MiniPermFlags } from "./types/PermissionFlags.js";
 export type {
 	ActionRowComponent,

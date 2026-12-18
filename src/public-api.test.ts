@@ -20,6 +20,13 @@ import {
 	DiscordRestApiError,
 	DiscordRestClient,
 	DynamicFieldType,
+	CollapsibleBuilder,
+	ColorPickerBuilder,
+	MenuActionItemBuilder,
+	MenuActionItemStyle,
+	OverflowMenuBuilder,
+	ThumbnailBuilder,
+	ThumbnailSize,
 	isPublicMediaUrl,
 	type ApplicationIdentityProfile,
 	type DynamicFieldType as DynamicFieldTypeAlias,
@@ -39,6 +46,13 @@ test("the package barrel re-exports the Game Stats surface", () => {
 	assert.equal(typeof component, "function");
 	assert.equal(typeof modal, "function");
 	assert.equal(DynamicFieldType.Media, 3);
+	assert.equal(typeof CollapsibleBuilder, "function");
+	assert.equal(typeof ColorPickerBuilder, "function");
+	assert.equal(typeof MenuActionItemBuilder, "function");
+	assert.equal(typeof OverflowMenuBuilder, "function");
+	assert.equal(typeof ThumbnailBuilder, "function");
+	assert.equal(MenuActionItemStyle.Link, 3);
+	assert.equal(ThumbnailSize.Small, 4);
 
 	// Types must resolve through the barrel too, not just the values.
 	const field: DynamicProfileField = {

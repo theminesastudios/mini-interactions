@@ -10,7 +10,7 @@ import type {
 	APIThumbnailComponent,
 	APIUnfurledMediaItem,
 } from "discord-api-types/v10";
-import { ComponentType, SeparatorSpacingSize } from "discord-api-types/v10";
+import { ComponentType, SeparatorSpacingSize, ThumbnailSize } from "discord-api-types/v10";
 
 import type { JSONEncodable } from "./shared.js";
 import { resolveJSONEncodable } from "./shared.js";
@@ -413,6 +413,17 @@ export class ThumbnailBuilder implements JSONEncodable<MiniThumbnailComponent> {
 			delete this.data.spoiler;
 		} else {
 			this.data.spoiler = spoiler;
+		}
+
+		return this;
+	}
+
+	/** Sets how large the thumbnail renders. */
+	setSize(size: ThumbnailSize | null | undefined): this {
+		if (size === null || size === undefined) {
+			delete this.data.size;
+		} else {
+			this.data.size = size;
 		}
 
 		return this;

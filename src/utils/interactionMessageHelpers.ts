@@ -2,9 +2,7 @@ import {
 	MessageFlags,
 	type APIInteractionResponseCallbackData,
 	type APIMessageComponent,
-} from "discord-api-types/v10";
-import type {
-	APIContainerComponent,
+	type APIMessageTopLevelComponent,
 } from "discord-api-types/v10";
 import { resolveJSONEncodable } from "../builders/shared.js";
 import type { JSONEncodable } from "../builders/shared.js";
@@ -17,8 +15,8 @@ import type { MessageMiniActionRow } from "../types/ComponentTypes.js";
 
 /**
  * Message component types that require the IsComponentsV2 message flag.
- * Label (18), FileUpload (19), RadioGroup (21), CheckboxGroup (22) and
- * Checkbox (23) are modal-only components and intentionally excluded.
+ * Label (18), FileUpload (19), RadioGroup (21), CheckboxGroup (22),
+ * Checkbox (23) and ColorPicker (28) are modal-only components and intentionally excluded.
  */
 const COMPONENTS_V2_TYPES = new Set<number>([
 	ComponentType.Section,
@@ -28,15 +26,17 @@ const COMPONENTS_V2_TYPES = new Set<number>([
 	ComponentType.File,
 	ComponentType.Separator,
 	ComponentType.Container,
+	ComponentType.Collapsible,
+	ComponentType.OverflowMenu,
 ]);
 
 /** Union of helper flag enums and raw Discord message flags. */
 export type MessageFlagLike = MessageFlags | InteractionFlags;
 
-/** Top-level components allowed in messages (ActionRows or Containers) */
+/** Top-level components allowed in messages. */
 export type TopLevelComponent =
 	| MessageMiniActionRow
-	| APIContainerComponent;
+	| APIMessageTopLevelComponent;
 
 /** Message payload accepted by helper reply/edit functions. */
 export type InteractionMessageData = {

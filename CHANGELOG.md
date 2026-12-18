@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+- Discord's December 17 component update: `OverflowMenuBuilder` + `MenuActionItemBuilder` (grouped message overflow menus), `CollapsibleBuilder` + `CollapsibleItemBuilder` (expandable message sections), `ColorPickerBuilder` for modal color inputs, and `ThumbnailBuilder.setSize()` with the exported `ThumbnailSize` enum.
+- `MenuActionItemInteraction` is included in component handler unions, and modal submissions expose `getColorPickerValue(customId)` (including explicit `null` for optional empty colors).
+- Top-level Collapsible payloads and Action Row Overflow Menus are accepted by interaction message helpers and automatically enable `IS_COMPONENTS_V2`.
+
+### Changed
+- `discord-api-types` is now `^0.38.64` for the official Collapsible, Overflow Menu, Menu Action Item, Color Picker, and Thumbnail size types.
+
+### Fixed
+- `ActionRowBuilder` now defaults to message action row components, so builder instances type-check directly in interaction replies instead of widening to modal-only component unions.
+
 ## 0.20.0
 
 ### Changed

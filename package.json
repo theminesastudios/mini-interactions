@@ -78,7 +78,7 @@
   },
   "homepage": "https://mini-interactions.theminesa.studio",
   "dependencies": {
-    "discord-api-types": "^0.38.32",
+    "discord-api-types": "^0.38.64",
     "discord-interactions": "^4.4.0"
   },
   "peerDependencies": {
