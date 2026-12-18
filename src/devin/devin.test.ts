@@ -346,6 +346,27 @@ test("syncSession mirrors new Devin messages as thread messages and reposts the 
 	const firstSyncCount = discordCalls.length;
 	await bridge.syncSession("devin-abc");
 	assert.equal(discordCalls.length, firstSyncCount);
+
+	liveMessages = [
+		...liveMessages,
+		message(`Fixed locally; nothing committed or pushed.\n${"Long verification details. ".repeat(50)}`),
+	];
+	await bridge.syncSession("devin-abc");
+	const collapsedMirror = discordCalls[firstSyncCount].body as {
+		components: Array<{
+			components: Array<{
+				type: number;
+				content?: string;
+				items?: Array<{ label: string; expanded?: boolean; components: Array<{ type: number; content?: string }> }>;
+			}>;
+		}>;
+	};
+	const collapsedChildren = collapsedMirror.components[0].components;
+	const collapsible = collapsedChildren.find((component) => component.type === ComponentType.Collapsible);
+	assert.equal(collapsedChildren[0].content, "**Devin:**");
+	assert.equal(collapsible?.items?.[0].label, "Fixed locally; nothing committed or pushed.");
+	assert.equal(collapsible?.items?.[0].expanded, false);
+	assert.match(collapsible?.items?.[0].components[0].content ?? "", /Long verification details/);
 });
 
 test("syncSession uploads mirrored attachments and renders media/file components", async () => {

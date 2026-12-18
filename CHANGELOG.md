@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.22.0
+
+### Added
+- `mini-interactions/devin`: mirrored session messages now render as Components V2 containers instead of raw markdown. `ATTACHMENT:` lines are parsed out of the transcript; Devin attachments within Discord's upload limit are downloaded through the authenticated v3 attachment endpoint and re-uploaded to Discord as media-gallery or file components, with authenticated Devin links as fallbacks for oversized or unavailable files.
+- `DevinClient.downloadAttachment` converts webapp attachment URLs to the documented organization attachment download endpoint.
+- Long mirrored reports are collapsed behind Discord's preview Collapsible component using their first line as the expandable label; short messages stay expanded inline.
+- Decision prompts expose quick answers directly on the status panel: Yes/No buttons for boolean questions and a select menu for multiple choice. The reply button becomes **Answer** while a decision is pending.
+- Reply modals use radio groups for single-choice answers with up to ten options, checkbox groups for detected multi-select questions, and select menus for larger option lists.
+
+### Fixed
+- Decision extraction no longer mistakes ordinary report bullet lists or URL query strings for Devin questions.
+- Mirrored messages preserve up to the Components V2 text limit instead of truncating at 1900 characters, and internal `<ref_file>`/`<ref_snippet>` citations render as readable file references instead of raw XML.
+- Indexed decision values resolve back to the full stored option text instead of forwarding Discord's truncated component value.
+
 ## 0.21.0
 
 ### Added
@@ -12,19 +26,6 @@
 
 ### Fixed
 - `ActionRowBuilder` now defaults to message action row components, so builder instances type-check directly in interaction replies instead of widening to modal-only component unions.
-
-## 0.21.0
-
-### Added
-- `mini-interactions/devin`: mirrored session messages now render as Components V2 containers instead of raw markdown. `ATTACHMENT:` lines are parsed out of the transcript; Devin attachments within Discord's upload limit are downloaded through the authenticated v3 attachment endpoint and re-uploaded to Discord as media-gallery or file components, with authenticated Devin links as fallbacks for oversized or unavailable files.
-- `DevinClient.downloadAttachment` converts webapp attachment URLs to the documented organization attachment download endpoint.
-- Decision prompts expose quick answers directly on the status panel: Yes/No buttons for boolean questions and a select menu for multiple choice. The reply button becomes **Answer** while a decision is pending.
-- Reply modals use radio groups for single-choice answers with up to ten options, checkbox groups for detected multi-select questions, and select menus for larger option lists.
-
-### Fixed
-- Decision extraction no longer mistakes ordinary report bullet lists or URL query strings for Devin questions.
-- Mirrored messages preserve up to the Components V2 text limit instead of truncating at 1900 characters, and internal `<ref_file>`/`<ref_snippet>` citations render as readable file references instead of raw XML.
-- Indexed decision values resolve back to the full stored option text instead of forwarding Discord's truncated component value.
 
 ## 0.20.0
 

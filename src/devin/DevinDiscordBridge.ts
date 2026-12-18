@@ -33,6 +33,8 @@ const MAX_SELECT_TEXT_LENGTH = 100;
 // Discord's default per-file upload cap is 20 MiB and one message request is capped at 25 MiB.
 const MAX_MIRROR_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MAX_MIRROR_ATTACHMENTS = 10;
+const COLLAPSE_MIRROR_TEXT_LENGTH = 1000;
+const COLLAPSE_MIRROR_LINE_COUNT = 12;
 
 export type DevinDecision = {
 	question: string;
@@ -314,9 +316,30 @@ export class DevinDiscordBridge {
 		const text = truncateDiscordContent(normaliseDevinMarkdown(parsed.text));
 		if (!text && parsed.attachments.length === 0) return undefined;
 
-		const components: APIContainerComponent["components"] = [
-			textDisplay(text ? `**${speaker}:**\n${text}` : `**${speaker}:**`),
-		];
+		const components: APIContainerComponent["components"] = [];
+		let primaryTextDisplay: APITextDisplayComponent | undefined;
+		if (text) {
+			if (shouldCollapseMirroredText(text)) {
+				components.push(textDisplay(`**${speaker}:**`));
+				primaryTextDisplay = textDisplay(text);
+				components.push({
+					type: ComponentType.Collapsible,
+					items: [
+						{
+							label: collapsibleLabel(text, `${speaker} message`),
+							description: "Expand to read the full message",
+							expanded: false,
+							components: [primaryTextDisplay],
+						},
+					],
+				});
+			} else {
+				primaryTextDisplay = textDisplay(`**${speaker}:**\n${text}`);
+				components.push(primaryTextDisplay);
+			}
+		} else {
+			components.push(textDisplay(`**${speaker}:**`));
+		}
 
 		const files: NonNullable<BaseDiscordMessageOptions["files"]> = [];
 		const mediaItems: APIMediaGalleryComponent["items"] = [];
@@ -365,7 +388,7 @@ export class DevinDiscordBridge {
 			components.push(textDisplay(`**Attachments:**\n${attachmentNotes.join("\n")}`));
 		}
 		if (components.length === 0) return undefined;
-		fitTextDisplays(components);
+		fitTextDisplays(components, primaryTextDisplay);
 
 		return {
 			flags: InteractionFlags.IsComponentsV2,
@@ -773,17 +796,32 @@ function isDiscordMediaFilename(filename: string): boolean {
 	return /\.(png|jpe?g|gif|webp|avif|mp4|webm|mov)$/i.test(filename);
 }
 
-function fitTextDisplays(components: APIContainerComponent["components"]): void {
-	const textComponents = components.filter(
-		(component): component is APITextDisplayComponent => component.type === ComponentType.TextDisplay,
-	);
+function fitTextDisplays(components: APIContainerComponent["components"], primary?: APITextDisplayComponent): void {
+	const textComponents = components.flatMap((component) => {
+		if (component.type === ComponentType.TextDisplay) return [component];
+		if (component.type === ComponentType.Collapsible) {
+			return component.items.flatMap((item) =>
+				item.components.filter((child): child is APITextDisplayComponent => child.type === ComponentType.TextDisplay),
+			);
+		}
+		return [];
+	});
 	const totalLength = textComponents.reduce((total, component) => total + component.content.length, 0);
 	const excess = totalLength - MAX_COMPONENTS_TEXT_LENGTH;
 	if (excess <= 0 || textComponents.length === 0) return;
 
-	const first = textComponents[0];
+	const first = primary && textComponents.includes(primary) ? primary : textComponents[0];
 	const targetLength = Math.max(0, first.content.length - excess - 2);
 	first.content = `${first.content.slice(0, targetLength).trimEnd()}\n…`;
+}
+
+function shouldCollapseMirroredText(text: string): boolean {
+	return text.length > COLLAPSE_MIRROR_TEXT_LENGTH || text.split(/\r?\n/).length > COLLAPSE_MIRROR_LINE_COUNT;
+}
+
+function collapsibleLabel(text: string, fallback: string): string {
+	const firstLine = text.split(/\r?\n/).map((line) => stripMarkdown(line)).find(Boolean);
+	return truncatePlainText(firstLine || fallback, 100) || fallback;
 }
 
 function decisionOptionsForDiscord(options: readonly string[]): Array<{ label: string; value: string }> {
