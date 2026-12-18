@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
 ### Added
 - Discord's December 17 component update: `OverflowMenuBuilder` + `MenuActionItemBuilder` (grouped message overflow menus), `CollapsibleBuilder` + `CollapsibleItemBuilder` (expandable message sections), `ColorPickerBuilder` for modal color inputs, and `ThumbnailBuilder.setSize()` with the exported `ThumbnailSize` enum.
