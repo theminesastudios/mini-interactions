@@ -5,6 +5,8 @@ import {
 	TextInputStyle,
 	type APIButtonComponent,
 	type APIContainerComponent,
+	type APIFileComponent,
+	type APIMediaGalleryComponent,
 	type APIModalInteractionResponseCallbackData,
 	type APITextDisplayComponent,
 } from "discord-api-types/v10";
@@ -23,14 +25,31 @@ import type {
 const DEVIN_CUSTOM_ID_PREFIX = "dv";
 const DEVIN_ACCENT_COLOR = 0x5865f2;
 const DEVIN_WAITING_ACCENT_COLOR = 0xf0b232;
-const MAX_DISCORD_CONTENT_LENGTH = 1900;
+const MAX_DISCORD_CONTENT_LENGTH = 3900;
+const MAX_COMPONENTS_TEXT_LENGTH = 4000;
 const MAX_MIRROR_PER_SYNC = 10;
 const MAX_COMPONENT_LABEL_LENGTH = 80;
 const MAX_SELECT_TEXT_LENGTH = 100;
+// Discord's default per-file upload cap is 20 MiB and one message request is capped at 25 MiB.
+const MAX_MIRROR_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_MIRROR_ATTACHMENTS = 10;
 
 export type DevinDecision = {
 	question: string;
 	options: string[];
+	multiSelect?: boolean;
+};
+
+export type DevinMessageAttachment = {
+	url: string;
+	fileSize?: number;
+	width?: number;
+	height?: number;
+};
+
+export type ParsedDevinMessageContent = {
+	text: string;
+	attachments: DevinMessageAttachment[];
 };
 
 export type DevinBridgeState = {
@@ -38,6 +57,7 @@ export type DevinBridgeState = {
 	messageId?: string;
 	contentHash?: string;
 	decisionOptions?: string[];
+	decisionMultiSelect?: boolean;
 	ownerUserId?: string;
 	mirroredCount?: number;
 	updatedAt?: number;
@@ -155,9 +175,9 @@ export class DevinDiscordBridge {
 		const freshMessages = messages.slice(mirroredCount, mirroredCount + MAX_MIRROR_PER_SYNC);
 
 		for (const message of freshMessages) {
-			const content = formatMirroredMessage(message);
-			if (content) {
-				await this.options.discord.sendMessage({ channelId: currentState.channelId, content });
+			const payload = await this.buildMirroredMessagePayload(message);
+			if (payload) {
+				await this.options.discord.sendMessage({ channelId: currentState.channelId, ...payload });
 			}
 		}
 
@@ -165,6 +185,7 @@ export class DevinDiscordBridge {
 			...currentState,
 			contentHash,
 			decisionOptions: decision?.options,
+			decisionMultiSelect: decision?.multiSelect,
 			mirroredCount: mirroredCount + freshMessages.length,
 			updatedAt: Date.now(),
 		};
@@ -231,7 +252,9 @@ export class DevinDiscordBridge {
 			return {
 				handled: true,
 				action: "modal",
-				modal: buildDevinReplyModal(action.sessionId, state?.decisionOptions ?? []),
+				modal: buildDevinReplyModal(action.sessionId, state?.decisionOptions ?? [], {
+					multiSelect: state?.decisionMultiSelect,
+				}),
 			};
 		}
 		if (action.type === "refresh") {
@@ -244,7 +267,10 @@ export class DevinDiscordBridge {
 		let answer: string | undefined;
 		if (action.type === "decision-yes") answer = "Yes";
 		if (action.type === "decision-no") answer = "No";
-		if (action.type === "decision-select") answer = decodeDecisionSelectValue(values[0]);
+		if (action.type === "decision-select") {
+			const selections = await Promise.all(values.map((value) => this.resolveDecisionValue(action.sessionId, value)));
+			answer = selections.filter((value): value is string => Boolean(value)).join("\n");
+		}
 		if (!answer) {
 			throw new Error("[DevinDiscordBridge] a decision selection is required");
 		}
@@ -262,7 +288,7 @@ export class DevinDiscordBridge {
 		await this.assertCanUseSession(sessionId, userId);
 
 		const parts: string[] = [];
-		if (input.decision) parts.push(input.decision);
+		if (input.decision) parts.push(await this.resolveDecisionInput(sessionId, input.decision));
 		if (input.text) parts.push(input.text);
 
 		const attachmentUrls: string[] = [];
@@ -280,6 +306,93 @@ export class DevinDiscordBridge {
 			throw new Error("[DevinDiscordBridge] the reply is empty");
 		}
 		return this.reply(sessionId, message, attachmentUrls);
+	}
+
+	private async buildMirroredMessagePayload(message: DevinSessionMessage): Promise<BaseDiscordMessageOptions | undefined> {
+		const speaker = message.source === "devin" ? "Devin" : (message.username ?? "User");
+		const parsed = parseDevinMessageContent(message.message);
+		const text = truncateDiscordContent(normaliseDevinMarkdown(parsed.text));
+		if (!text && parsed.attachments.length === 0) return undefined;
+
+		const components: APIContainerComponent["components"] = [
+			textDisplay(text ? `**${speaker}:**\n${text}` : `**${speaker}:**`),
+		];
+
+		const files: NonNullable<BaseDiscordMessageOptions["files"]> = [];
+		const mediaItems: APIMediaGalleryComponent["items"] = [];
+		const fileComponents: APIFileComponent[] = [];
+		const fallbackLinks: string[] = [];
+		let attachmentBytes = 0;
+
+		for (const [index, attachment] of parsed.attachments.slice(0, MAX_MIRROR_ATTACHMENTS).entries()) {
+			const filename = discordAttachmentFilename(attachment.url, index);
+			const declaredSize = attachment.fileSize ?? 0;
+			if (declaredSize > MAX_MIRROR_ATTACHMENT_BYTES || attachmentBytes + declaredSize > MAX_MIRROR_ATTACHMENT_BYTES) {
+				fallbackLinks.push(attachmentMarkdownLink(attachment.url, filename));
+				continue;
+			}
+
+			try {
+				const blob = await this.options.devin.downloadAttachment(attachment.url);
+				if (blob.size > MAX_MIRROR_ATTACHMENT_BYTES || attachmentBytes + blob.size > MAX_MIRROR_ATTACHMENT_BYTES) {
+					fallbackLinks.push(attachmentMarkdownLink(attachment.url, filename));
+					continue;
+				}
+				attachmentBytes += blob.size;
+				files.push({ name: filename, data: blob, contentType: blob.type || undefined });
+
+				const mediaUrl = `attachment://${filename}`;
+				if (isDiscordMediaFilename(filename)) {
+					mediaItems.push({ media: { url: mediaUrl }, description: attachment.width && attachment.height ? `${attachment.width}×${attachment.height}` : undefined });
+				} else {
+					fileComponents.push({ type: ComponentType.File, file: { url: mediaUrl } });
+				}
+			} catch (error) {
+				console.error("[DevinDiscordBridge] mirroring a Devin attachment failed", error);
+				fallbackLinks.push(attachmentMarkdownLink(attachment.url, filename));
+			}
+		}
+
+		if (mediaItems.length > 0) {
+			components.push({ type: ComponentType.MediaGallery, items: mediaItems });
+		}
+		components.push(...fileComponents);
+		const attachmentNotes = [...fallbackLinks.map((link) => `- ${link}`)];
+		if (parsed.attachments.length > MAX_MIRROR_ATTACHMENTS) {
+			attachmentNotes.push(`+${parsed.attachments.length - MAX_MIRROR_ATTACHMENTS} more attachment(s) in Devin.`);
+		}
+		if (attachmentNotes.length > 0) {
+			components.push(textDisplay(`**Attachments:**\n${attachmentNotes.join("\n")}`));
+		}
+		if (components.length === 0) return undefined;
+		fitTextDisplays(components);
+
+		return {
+			flags: InteractionFlags.IsComponentsV2,
+			components: [
+				{
+					type: ComponentType.Container,
+					accent_color: message.source === "devin" ? DEVIN_ACCENT_COLOR : 0x99aab5,
+					components,
+				},
+			],
+			files,
+			allowedMentions: { parse: [] },
+		};
+	}
+
+	private async resolveDecisionInput(sessionId: string, input: string): Promise<string> {
+		const parts = input.split("\n");
+		const resolved = await Promise.all(parts.map((part) => this.resolveDecisionValue(sessionId, part)));
+		return resolved.filter((part): part is string => Boolean(part)).join("\n");
+	}
+
+	private async resolveDecisionValue(sessionId: string, value: string | undefined): Promise<string | undefined> {
+		if (!value) return undefined;
+		const indexMatch = /^(\d{1,2}):/.exec(value);
+		if (!indexMatch) return value;
+		const state = await this.store.get(normaliseSessionId(sessionId));
+		return state?.decisionOptions?.[Number(indexMatch[1])] ?? decodeDecisionSelectValue(value);
 	}
 
 	private async assertCanUseSession(sessionId: string, userId?: string): Promise<void> {
@@ -324,7 +437,7 @@ export function renderDevinSession(
 		components: [
 			...blocks,
 			{ type: ComponentType.Separator, spacing: SeparatorSpacingSize.Small },
-			...buildDevinSessionComponents(session.session_id, session.url),
+			...buildDevinSessionComponents(session.session_id, session.url, decision, { answer: waiting }),
 		],
 	};
 
@@ -338,48 +451,90 @@ export function renderDevinSession(
 export function buildDevinSessionComponents(
 	sessionId: string,
 	sessionUrl: string,
-	_decision?: unknown,
+	decision?: DevinDecision | null,
+	options: { answer?: boolean } = {},
 ): MessageMiniActionRow[] {
 	const id = normaliseSessionId(sessionId);
-	return [
+	const rows: MessageMiniActionRow[] = [
 		{
 			type: ComponentType.ActionRow,
 			components: [
 				linkButton("Open in Devin", sessionUrl),
-				button("Reply", ButtonStyle.Primary, devinComponentCustomId("r", id)),
+				button(decision || options.answer ? "Answer" : "Reply", ButtonStyle.Primary, devinComponentCustomId("r", id)),
 				button("Refresh", ButtonStyle.Secondary, devinComponentCustomId("rf", id)),
 				button("Stop", ButtonStyle.Danger, devinComponentCustomId("x", id)),
 			],
 		},
 	];
+
+	if (decision && isYesNoDecision(decision)) {
+		rows.push({
+			type: ComponentType.ActionRow,
+			components: [
+				button("Yes", ButtonStyle.Success, devinComponentCustomId("dy", id)),
+				button("No", ButtonStyle.Danger, devinComponentCustomId("dn", id)),
+			],
+		});
+	} else if (decision && decision.options.length >= 2) {
+		rows.push({
+			type: ComponentType.ActionRow,
+			components: [
+				{
+					type: ComponentType.StringSelect,
+					custom_id: devinComponentCustomId("ds", id),
+					placeholder: "Choose an answer for Devin",
+					min_values: 1,
+					max_values: decision.multiSelect ? Math.min(decision.options.length, 25) : 1,
+					options: decisionOptionsForDiscord(decision.options),
+				},
+			],
+		});
+	}
+
+	return rows;
 }
 
 export function buildDevinReplyModal(
 	sessionId: string,
 	decisionOptions: readonly string[] = [],
+	options: { multiSelect?: boolean } = {},
 ): APIModalInteractionResponseCallbackData {
 	const components: APIModalInteractionResponseCallbackData["components"] = [];
 
 	if (decisionOptions.length > 0) {
+		const discordOptions = decisionOptionsForDiscord(decisionOptions);
+		const input = options.multiSelect && decisionOptions.length <= 10
+			? {
+				type: ComponentType.CheckboxGroup,
+				custom_id: "decision",
+				required: false,
+				min_values: 0,
+				max_values: Math.min(decisionOptions.length, 10),
+				options: discordOptions,
+			}
+			: decisionOptions.length <= 10
+				? {
+					type: ComponentType.RadioGroup,
+					custom_id: "decision",
+					required: false,
+					options: discordOptions,
+				}
+				: {
+					type: ComponentType.StringSelect,
+					custom_id: "decision",
+					placeholder: "Choose an answer for Devin",
+					min_values: 0,
+					max_values: 1,
+					required: false,
+					options: discordOptions,
+				};
 		components.push({
 			type: ComponentType.Label,
 			label: "Devin's question",
-			description: "Pick an answer, write your own below, or both",
-			component: {
-				type: ComponentType.StringSelect,
-				custom_id: "decision",
-				placeholder: "Choose an answer for Devin",
-				min_values: 0,
-				max_values: 1,
-				required: false,
-				options: decisionOptions.slice(0, 25).map((option, index) => {
-					const label = truncatePlainText(option, MAX_SELECT_TEXT_LENGTH);
-					return {
-						label,
-						value: `${index}:${truncatePlainText(option, MAX_SELECT_TEXT_LENGTH - 3)}`,
-					};
-				}),
-			},
+			description: options.multiSelect
+				? "Check every answer that applies, write your own below, or both"
+				: "Pick an answer, write your own below, or both",
+			component: input,
 		} as never);
 	}
 
@@ -454,23 +609,28 @@ export function latestDevinDecision(messages: readonly DevinSessionMessage[]): D
 
 export function extractDevinDecision(message: string): DevinDecision | null {
 	const lines = message.split(/\r?\n/).map((line) => line.trim());
-	const optionIndexes: number[] = [];
-	const options: string[] = [];
 
-	lines.forEach((line, index) => {
-		const match = /^(?:\d{1,2}[.)]|[-*•]|[A-E][.)])\s+(.{2,160})$/.exec(line);
-		if (!match) return;
-		const option = stripMarkdown(match[1]).trim();
-		if (option) {
-			optionIndexes.push(index);
+	for (let index = 0; index < lines.length; index += 1) {
+		const firstOption = parseDecisionOptionLine(lines[index]);
+		if (!firstOption) continue;
+		const question = nearestQuestionBefore(lines, index);
+		if (!question) continue;
+
+		const options = [firstOption];
+		for (let optionIndex = index + 1; optionIndex < lines.length; optionIndex += 1) {
+			if (!lines[optionIndex]) continue;
+			const option = parseDecisionOptionLine(lines[optionIndex]);
+			if (!option) break;
 			options.push(option);
 		}
-	});
 
-	if (options.length >= 2 && options.length <= 25) {
-		const firstOptionIndex = optionIndexes[0];
-		const question = nearestQuestionBefore(lines, firstOptionIndex) ?? firstQuestion(lines) ?? "Devin asks for a decision.";
-		return { question, options: uniqueStrings(options).slice(0, 25) };
+		if (options.length >= 2 && options.length <= 25) {
+			return {
+				question,
+				options: uniqueStrings(options).slice(0, 25),
+				...(isMultiSelectQuestion(question) ? { multiSelect: true } : {}),
+			};
+		}
 	}
 
 	const question = lastQuestion(lines);
@@ -514,20 +674,140 @@ function linkButton(label: string, url: string): APIButtonComponent {
 	};
 }
 
+export function parseDevinMessageContent(message: string): ParsedDevinMessageContent {
+	const attachments: DevinMessageAttachment[] = [];
+	const textLines: string[] = [];
+
+	for (const line of message.split(/\r?\n/)) {
+		const match = /^\s*ATTACHMENT:\s*(.+?)\s*$/.exec(line);
+		if (!match) {
+			textLines.push(line);
+			continue;
+		}
+		const attachment = parseDevinAttachmentPayload(match[1]);
+		if (attachment && !attachments.some((existing) => existing.url === attachment.url)) {
+			attachments.push(attachment);
+		}
+	}
+
+	return { text: textLines.join("\n").trim(), attachments };
+}
+
+function parseDevinAttachmentPayload(payload: string): DevinMessageAttachment | undefined {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(payload);
+	} catch {
+		parsed = undefined;
+	}
+
+	let url: string | undefined;
+	let metadata: Record<string, unknown> = {};
+	if (typeof parsed === "string") {
+		url = parsed;
+	} else if (parsed && typeof parsed === "object") {
+		metadata = parsed as Record<string, unknown>;
+		if (typeof metadata.url === "string") url = metadata.url;
+	} else {
+		for (const key of ["fileSize", "width", "height"] as const) {
+			const value = new RegExp(`"${key}":(\\d+)`).exec(payload)?.[1];
+			if (value) metadata[key] = Number(value);
+		}
+	}
+	if (!url) {
+		url = /https?:\/\/[^\s"'}]+/.exec(payload)?.[0];
+	}
+	if (!url) return undefined;
+	url = url.replace(/[),.;]+$/, "");
+	try {
+		new URL(url);
+	} catch {
+		return undefined;
+	}
+
+	return {
+		url,
+		...(typeof metadata.fileSize === "number" ? { fileSize: metadata.fileSize } : {}),
+		...(typeof metadata.width === "number" ? { width: metadata.width } : {}),
+		...(typeof metadata.height === "number" ? { height: metadata.height } : {}),
+	};
+}
+
+function normaliseDevinMarkdown(value: string): string {
+	return value
+		.replace(/<ref_(?:file|snippet)\b([^>]*)\/?>(?:<\/ref_(?:file|snippet)>)?/g, (_match, attributes: string) => {
+			const file = /file="([^"]+)"/.exec(attributes)?.[1];
+			if (!file) return "";
+			const lines = /lines="([^"]+)"/.exec(attributes)?.[1];
+			const shortPath = file.replace(/^\/(?:Users\/devin|home\/ubuntu)\/repos\/[^/]+\//, "");
+			return `\`${shortPath}${lines ? `:${lines}` : ""}\``;
+		})
+		.replace(/<!--[\s\S]*?-->/g, "")
+		.trim();
+}
+
+function discordAttachmentFilename(url: string, index: number): string {
+	let basename = "attachment";
+	try {
+		basename = decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() ?? basename);
+	} catch {
+		// Keep the fallback filename.
+	}
+	basename = basename
+		.replace(/[^A-Za-z0-9._-]+/g, "-")
+		.replace(/^[_-]+/, "")
+		.replace(/-{2,}/g, "-")
+		.replace(/[.-]+$/, "") || "attachment";
+	const extension = /\.[^./\s]{1,12}$/.exec(basename)?.[0] ?? "";
+	const stem = extension ? basename.slice(0, -extension.length) : basename;
+	const maxStemLength = Math.max(1, 88 - `devin-${index + 1}-`.length - extension.length);
+	return `devin-${index + 1}-${truncatePlainText(stem, maxStemLength).replace(/…$/, "")}${extension}`;
+}
+
+function attachmentMarkdownLink(url: string, filename: string): string {
+	const label = filename.replace(/^devin-\d+-/, "");
+	return `[${label}](<${url}>)`;
+}
+
+function isDiscordMediaFilename(filename: string): boolean {
+	return /\.(png|jpe?g|gif|webp|avif|mp4|webm|mov)$/i.test(filename);
+}
+
+function fitTextDisplays(components: APIContainerComponent["components"]): void {
+	const textComponents = components.filter(
+		(component): component is APITextDisplayComponent => component.type === ComponentType.TextDisplay,
+	);
+	const totalLength = textComponents.reduce((total, component) => total + component.content.length, 0);
+	const excess = totalLength - MAX_COMPONENTS_TEXT_LENGTH;
+	if (excess <= 0 || textComponents.length === 0) return;
+
+	const first = textComponents[0];
+	const targetLength = Math.max(0, first.content.length - excess - 2);
+	first.content = `${first.content.slice(0, targetLength).trimEnd()}\n…`;
+}
+
+function decisionOptionsForDiscord(options: readonly string[]): Array<{ label: string; value: string }> {
+	return options.slice(0, 25).map((option, index) => {
+		const label = truncatePlainText(stripMarkdown(option), MAX_SELECT_TEXT_LENGTH);
+		return {
+			label,
+			value: `${index}:${truncatePlainText(stripMarkdown(option), MAX_SELECT_TEXT_LENGTH - 3)}`,
+		};
+	});
+}
+
+function parseDecisionOptionLine(line: string): string | undefined {
+	const match = /^(?:\d{1,2}[.)]|[-*•]|[A-E][.)])\s+(.{2,160})$/.exec(line);
+	return match?.[1] ? stripMarkdown(match[1]).trim() : undefined;
+}
+
 function decodeDecisionSelectValue(value: string | undefined): string | undefined {
 	return value?.replace(/^\d{1,2}:/, "");
 }
 
-function formatMirroredMessage(message: DevinSessionMessage): string {
-	const speaker = message.source === "devin" ? "Devin" : (message.username ?? "User");
-	const text = truncateDiscordContent(message.message.trim());
-	if (!text) return "";
-	return `**${speaker}:**\n${text}`;
-}
-
 function nearestQuestionBefore(lines: readonly string[], beforeIndex: number): string | undefined {
 	for (let index = beforeIndex - 1; index >= 0; index -= 1) {
-		const line = stripMarkdown(lines[index]).trim();
+		const line = questionText(lines[index]);
 		if (!line) continue;
 		if (line.includes("?")) return truncatePlainText(line, 240);
 		return undefined;
@@ -535,12 +815,19 @@ function nearestQuestionBefore(lines: readonly string[], beforeIndex: number): s
 	return undefined;
 }
 
-function firstQuestion(lines: readonly string[]): string | undefined {
-	return lines.map((line) => stripMarkdown(line).trim()).find((line) => line.includes("?"));
+function lastQuestion(lines: readonly string[]): string | undefined {
+	return [...lines].reverse().map((line) => questionText(line)).find((line) => line.includes("?"));
 }
 
-function lastQuestion(lines: readonly string[]): string | undefined {
-	return [...lines].reverse().map((line) => stripMarkdown(line).trim()).find((line) => line.includes("?"));
+function questionText(line: string): string {
+	return stripMarkdown(line)
+		.replace(/https?:\/\/\S+/gi, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function isMultiSelectQuestion(question: string): boolean {
+	return /\b(select|choose|check|pick)\b[\s\S]{0,40}\b(all that apply|multiple|one or more|any)\b/i.test(question);
 }
 
 function isYesNoQuestion(question: string): boolean {

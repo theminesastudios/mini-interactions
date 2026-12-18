@@ -269,6 +269,32 @@ export class DevinClient {
 		});
 	}
 
+	/**
+	 * Downloads a Devin-owned attachment through the v3 download endpoint.
+	 * Webapp attachment URLs need a browser sign-in; the API endpoint returns a
+	 * short-lived signed redirect instead. The token is never sent to non-Devin hosts.
+	 */
+	async downloadAttachment(url: string): Promise<Blob> {
+		const source = new URL(url);
+		if (source.hostname !== "app.devin.ai") {
+			throw new Error(`[DevinClient] refusing to download an attachment from ${source.hostname}`);
+		}
+		const segments = source.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+		if (segments[0] !== "attachments" || segments.length < 3) {
+			throw new Error(`[DevinClient] cannot parse attachment url ${url}`);
+		}
+		const attachmentId = encodeURIComponent(segments[1]);
+		const filename = encodeURIComponent(segments.slice(2).join("/"));
+		const path = this.organizationPath(`/attachments/${attachmentId}/${filename}`);
+		const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+			headers: { Authorization: `Bearer ${this.options.token}`, Accept: "application/octet-stream" },
+		});
+		if (!response.ok) {
+			throw new DevinApiError(response.status, "GET", path, await response.text());
+		}
+		return response.blob();
+	}
+
 	/** Uploads a file so its url can be passed to sendMessage; multipart, so the json request path is bypassed. */
 	async uploadAttachment(file: Blob, filename: string): Promise<DevinAttachment> {
 		const path = this.organizationPath("/attachments");

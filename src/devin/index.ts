@@ -28,6 +28,7 @@ export {
 	extractDevinDecision,
 	latestDevinDecision,
 	parseDevinComponentCustomId,
+	parseDevinMessageContent,
 	parseDevinReplyModalCustomId,
 	renderDevinSession,
 } from "./DevinDiscordBridge.js";
@@ -39,6 +40,8 @@ export type {
 	DevinBridgeSyncResult,
 	DevinComponentAction,
 	DevinDecision,
+	DevinMessageAttachment,
+	ParsedDevinMessageContent,
 	DevinReplyInput,
 	DevinDiscordBridgeOptions,
 } from "./DevinDiscordBridge.js";
