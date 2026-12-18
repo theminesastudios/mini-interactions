@@ -294,7 +294,7 @@ export default mini.createNodeHandler();</code></pre>
     html: `<div class="section-heading"><span class="section-kicker">Core</span><h2>Typed interaction objects</h2><p>Handlers receive interaction wrappers shaped for the interaction type, so options, values, targets, and valid response methods are visible in TypeScript.</p></div>
     <div class="api-grid">
       <article><h3>Commands</h3><p><code>CommandInteraction</code> includes <code>options</code>, a <code>CommandInteractionOptionResolver</code> with typed getters, target data, and command response helpers.</p></article>
-      <article><h3>Components</h3><p><code>MessageComponentInteraction</code> narrows into button, string-select, role-select, user-select, channel-select, mentionable-select, radio, and checkbox interactions.</p></article>
+      <article><h3>Components</h3><p><code>MessageComponentInteraction</code> narrows into button, string-select, role-select, user-select, channel-select, mentionable-select, overflow-menu action item, radio, and checkbox interactions.</p></article>
       <article><h3>Modals</h3><p><code>ModalSubmitInteraction</code> exposes typed field access such as text-field values and submitted component data.</p></article>
       <article><h3>Context menus</h3><p><code>UserContextMenuInteraction</code>, <code>MessageContextMenuInteraction</code>, and <code>AppCommandInteraction</code> expose target users, messages, and command payloads.</p></article>
       <article><h3>Autocomplete</h3><p><code>AutocompleteContext</code> exposes the focused option and <code>respond()</code> for at most 25 choices.</p></article>
@@ -361,13 +361,44 @@ export const approve = component("approve:123", (interaction) =>
 );</code></pre>
     <h3>Builder catalog</h3>
     <div class="api-grid">
-      <article><h4>Layout</h4><p><code>ActionRowBuilder</code>, <code>MiniContainerBuilder</code>, sections, separators, text display, gallery, media, thumbnail, and label primitives.</p></article>
-      <article><h4>Actions</h4><p><code>ButtonBuilder</code>, string/role/user/channel/mentionable select-menu builders, and modal select-menu variants.</p></article>
-      <article><h4>Inputs</h4><p><code>TextInputBuilder</code>, <code>FileUploadBuilder</code>, <code>LabelBuilder</code>, and modal input composition.</p></article>
+      <article><h4>Layout</h4><p><code>ActionRowBuilder</code>, <code>MiniContainerBuilder</code>, <code>CollapsibleBuilder</code>, sections, separators, text display, gallery, media, thumbnail, and label primitives.</p></article>
+      <article><h4>Actions</h4><p><code>ButtonBuilder</code>, <code>OverflowMenuBuilder</code>, <code>MenuActionItemBuilder</code>, string/role/user/channel/mentionable select-menu builders, and modal select-menu variants.</p></article>
+      <article><h4>Inputs</h4><p><code>TextInputBuilder</code>, <code>ColorPickerBuilder</code>, <code>FileUploadBuilder</code>, <code>LabelBuilder</code>, and modal input composition.</p></article>
       <article><h4>Choices</h4><p><code>RadioBuilder</code>, <code>CheckboxBuilder</code>, and <code>CheckboxGroupBuilder</code>.</p></article>
       <article><h4>Embeds</h4><p><code>EmbedBuilder</code> for legacy embed payloads.</p></article>
       <article><h4>Automod</h4><p><code>AutomodRuleBuilder</code> for automod rule payloads.</p></article>
     </div>
+    <h3>Overflow menus and collapsibles</h3>
+    <pre><code>import {
+  CollapsibleBuilder,
+  MenuActionItemBuilder,
+  MenuActionItemStyle,
+  OverflowMenuBuilder,
+  TextDisplayBuilder,
+} from "mini-interactions";
+
+const overflow = new OverflowMenuBuilder().addGroup("Manage", [
+  new MenuActionItemBuilder()
+    .setCustomId("message:pin")
+    .setLabel("Pin"),
+  new MenuActionItemBuilder()
+    .setCustomId("message:delete")
+    .setLabel("Delete")
+    .setStyle(MenuActionItemStyle.Danger),
+]);
+
+const details = new CollapsibleBuilder().addItem(
+  "Diagnostics",
+  [new TextDisplayBuilder().setContent("Expanded details")],
+  { description: "Optional extra context" },
+);</code></pre>
+    <p>Overflow menus can sit in action rows or as section accessories; collapsibles can be top-level payloads or nested in containers. Builders enforce Discord's group, item-count, child-type, and label limits. Overflow menu clicks are typed as <code>MenuActionItemInteraction</code>.</p>
+    <h3>Thumbnail sizes</h3>
+    <pre><code>import { ThumbnailBuilder, ThumbnailSize } from "mini-interactions";
+
+const thumbnail = new ThumbnailBuilder()
+  .setMedia({ url: "https://cdn.example.com/cover.png" })
+  .setSize(ThumbnailSize.Small);</code></pre>
     <div class="callout important"><p>Components V2 payloads cannot be mixed with legacy <code>content</code>, <code>embeds</code>, or sticker IDs. The package rejects invalid combinations before Discord does.</p></div>
     <h3>Handling component interactions</h3>
     <p><code>bot.component("approve:123", handler)</code> registers an exact id. The underlying router also accepts regular expressions, useful for dynamic ids such as <code>approve:&lt;id&gt;</code>.</p>`,
@@ -436,7 +467,34 @@ export const feedback = modal("feedback", (interaction) => {
   return interaction.reply({ content: "Thanks: " + value, ephemeral: true });
 });</code></pre>
     <h3>Modal inputs</h3>
-    <p>Modal builders include text inputs, file uploads, labels, string selects, user selects, role selects, channel selects, and mentionable selects. Field types and validation rules are reflected in the submitted interaction type.</p>
+    <p>Modal builders include color pickers, text inputs, file uploads, labels, string selects, user selects, role selects, channel selects, and mentionable selects. Field types and validation rules are reflected in the submitted interaction type.</p>
+    <h3>Color picker</h3>
+    <pre><code>import {
+  ColorPickerBuilder,
+  LabelBuilder,
+  ModalBuilder,
+  modal,
+} from "mini-interactions";
+
+const preferences = new ModalBuilder()
+  .setCustomId("preferences")
+  .setTitle("Preferences")
+  .addComponents(
+    new LabelBuilder()
+      .setLabel("Accent color")
+      .setComponent(
+        new ColorPickerBuilder()
+          .setCustomId("accent")
+          .setDefault(0x5865f2),
+      ),
+  );
+
+export const preferencesModal = modal("preferences", (interaction) => {
+  const color = interaction.getColorPickerValue("accent");
+  const label = typeof color === "number" ? "#" + color.toString(16) : "unset";
+  return interaction.reply({ content: "Accent: " + label, ephemeral: true });
+});</code></pre>
+    <p><code>getColorPickerValue(customId)</code> returns the submitted RGB integer, explicit <code>null</code> for an empty optional picker, or <code>undefined</code> when the field is absent.</p>
     <h3>Registration</h3>
     <p>Use <code>bot.modal(customId, handler)</code> for direct registration or <code>modal(customId, handler)</code> for file-based modules included in the generated manifest.</p>`,
   },
@@ -697,7 +755,7 @@ const storage = new OAuthTokenStorage({
       <div><h3>Modules</h3><code>command</code><code>userCommand</code><code>messageCommand</code><code>entryPointCommand</code><code>component</code><code>modal</code></div>
       <div><h3>Interactions</h3><code>CommandInteraction</code><code>MessageComponentInteraction</code><code>ModalSubmitInteraction</code><code>UserContextMenuInteraction</code><code>MessageContextMenuInteraction</code><code>AppCommandInteraction</code></div>
       <div><h3>Commands</h3><code>CommandBuilder</code><code>UserCommandBuilder</code><code>MessageCommandBuilder</code><code>AppCommandBuilder</code><code>CommandInteractionOptionResolver</code></div>
-      <div><h3>Builders</h3><code>EmbedBuilder</code><code>ModalBuilder</code><code>ActionRowBuilder</code><code>ButtonBuilder</code><code>TextInputBuilder</code><code>Select menu builders</code><code>Radio/Checkbox builders</code></div>
+      <div><h3>Builders</h3><code>EmbedBuilder</code><code>ModalBuilder</code><code>ActionRowBuilder</code><code>ButtonBuilder</code><code>TextInputBuilder</code><code>Select menu builders</code><code>Radio/Checkbox builders</code><code>OverflowMenuBuilder</code><code>CollapsibleBuilder</code><code>ColorPickerBuilder</code><code>ThumbnailBuilder</code></div>
       <div><h3>Platform</h3><code>DiscordRestClient</code><code>DiscordSentMessage</code><code>DiscordWebhook</code><code>LobbyMemberFlags</code><code>Application identity helpers</code></div>
       <div><h3>OAuth subpath</h3><code>OAuth2Builder</code><code>OAuthTokenStorage</code><code>OAuth2Scope</code><code>OAuth2ScopePresets</code><code>generateOAuthUrl</code><code>ensureValidToken</code></div>
       <div><h3>Database subpath</h3><code>MiniDatabase</code><code>MiniDatabaseBuilder</code><code>MiniDataBuilder</code></div>
