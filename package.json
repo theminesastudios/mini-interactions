@@ -1,6 +1,6 @@
 {
   "name": "mini-interactions",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "Edge-first, type-safe Discord interactions for modern TypeScript bots.",
   "type": "module",
   "main": "dist/index.js",
@@ -82,8 +82,8 @@
     "discord-interactions": "^4.4.0"
   },
   "peerDependencies": {
-    "@vercel/functions": "^1.6.0",
-    "mongodb": "^7.0.0"
+    "@vercel/functions": "^1.6.0 || ^2.0.0 || ^3.0.0 || ^4.0.0",
+    "mongodb": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
     "@vercel/functions": {
