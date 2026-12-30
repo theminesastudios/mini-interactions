@@ -14,8 +14,8 @@
         "typescript": "^5.9.3",
       },
       "peerDependencies": {
-        "@vercel/functions": "^1.6.0",
-        "mongodb": "^7.0.0",
+        "@vercel/functions": "^1.6.0 || ^2.0.0 || ^3.0.0 || ^4.0.0",
+        "mongodb": "^7.0.0 || ^8.0.0",
       },
       "optionalPeers": [
         "@vercel/functions",

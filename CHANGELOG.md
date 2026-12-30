@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.1
+
+### Fixed
+- Optional peer dependency ranges now accept `@vercel/functions` 2.x–4.x and `mongodb` 8.x, matching the runtime APIs used by the Node and database adapters.
+
 ## 0.21.0
 
 ### Added
